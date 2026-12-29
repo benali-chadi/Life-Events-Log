@@ -15,6 +15,7 @@ import {
 import {
   BadgeAlert,
   Calendar,
+  Copy,
   MapPin,
   MoreVertical,
   Shapes,
@@ -99,6 +100,10 @@ export default function EventScreen() {
   const params = useLocalSearchParams<{ eventId?: string }>();
   const eventId = typeof params.eventId === 'string' ? params.eventId : '';
   const eventQuery = useEventDetailsQuery(eventId);
+
+  if (!eventId) {
+    return <EventReadState state="not-found" />;
+  }
 
   if (eventQuery.isPending) {
     return <EventReadState state="loading" />;
@@ -469,7 +474,11 @@ function LoadedEventScreen({ details }: { details: EventDetails }) {
           headerTitle: () => <EventTitleHeader title={title} />,
           headerBackTitle: 'Back',
           headerRight: () => (
-            <EventActionsMenu disabled={isDeleting} onDelete={confirmDelete} />
+            <EventActionsMenu
+              disabled={isDeleting}
+              onDelete={confirmDelete}
+              eventId={details.event.id}
+            />
           ),
         }}
       />
@@ -656,9 +665,11 @@ const EVENT_MENU_WIDTH = 216;
 function EventActionsMenu({
   disabled,
   onDelete,
+  eventId,
 }: {
   disabled: boolean;
   onDelete: () => void;
+  eventId: string;
 }) {
   const { colors } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
@@ -683,6 +694,14 @@ function EventActionsMenu({
   const deleteEvent = () => {
     closeMenu();
     requestAnimationFrame(onDelete);
+  };
+
+  const duplicateEvent = () => {
+    closeMenu();
+    router.push({
+      pathname: '/new',
+      params: { duplicateFrom: eventId },
+    });
   };
 
   return (
@@ -749,6 +768,21 @@ function EventActionsMenu({
                   ]}
                 >
                   Delete event
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={duplicateEvent}
+                style={({ pressed }) => [
+                  styles.eventMenuItem,
+                  pressed && { backgroundColor: colors.interactivePressed },
+                ]}
+              >
+                <Copy color={colors.textMuted} size={18} strokeWidth={2} />
+                <Text
+                  style={[styles.eventMenuItemText, { color: colors.text }]}
+                >
+                  Duplicate Event
                 </Text>
               </Pressable>
             </View>

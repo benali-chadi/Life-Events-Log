@@ -17,10 +17,13 @@ import type {
 import type { SelectOption } from '@/components/ui/select';
 import {
   useCreateEventMutation,
+  useEventDetailsQuery,
   useImportAttachmentMutation,
 } from '@/data/query';
+import { sameIds } from '@/helpers';
 import {
   EVENT_TITLE_MAX_LENGTH,
+  type EventDetails,
   type EventSignificance,
   type LocalDate,
   type LocalTime,
@@ -28,7 +31,7 @@ import {
 import { radius, spacing, typography } from '@lel/design';
 import { useTheme } from '@lel/design/useTheme';
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   BadgeAlert,
   Calendar,
@@ -41,6 +44,7 @@ import {
 } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
   StyleSheet,
@@ -57,20 +61,183 @@ const DEFAULT_SIGNIFICANCE: SelectOption = {
 
 type DraftAttachment = AttachmentDraft & { id: string };
 
+type EventFormValues = {
+  title: string;
+  date: DateValue;
+  category: SelectOption | null;
+  people: SelectOption[];
+  tags: SelectOption[];
+  significance: SelectOption;
+  location: SelectOption | null;
+  notes: string;
+};
+
+function toEventFormValues(
+  event?: EventDetails | null
+): EventFormValues | undefined {
+  if (!event) return;
+
+  return {
+    title: event.event.title,
+    date: { date: event.event.date, time: event.event.time ?? undefined },
+    category: event.category
+      ? {
+          id: event.category.id,
+          label: event.category.displayName ?? event.category.name,
+          color: event.category.color,
+        }
+      : null,
+    people: event.people.map((person) => ({
+      id: person.id,
+      label: person.displayName ?? person.name,
+    })),
+    tags: event.tags.map((tag) => ({
+      id: tag.id,
+      label: tag.displayName ?? tag.name,
+    })),
+    significance: {
+      id: event.event.significance,
+      label: event.event.significance,
+    },
+    location: event.location
+      ? {
+          id: event.location.id,
+          label: event.location.displayName ?? event.location.name,
+        }
+      : null,
+    notes: event.event.notes,
+  };
+}
+
 export default function NewEventScreen() {
+  const params = useLocalSearchParams<{ duplicateFrom?: string }>();
+
+  const {
+    data: event,
+    isLoading,
+    isError,
+    refetch,
+  } = useEventDetailsQuery(params.duplicateFrom);
+
+  if (isLoading) {
+    return <DuplicateEventReadState state="loading" />;
+  }
+
+  if (isError && !event) {
+    return (
+      <DuplicateEventReadState state="error" onRetry={() => void refetch()} />
+    );
+  }
+
+  if (params.duplicateFrom && !event) {
+    return <DuplicateEventReadState state="not-found" />;
+  }
+
+  return <NewEventScreenForm prefilledValues={toEventFormValues(event)} />;
+}
+
+function DuplicateEventReadState({
+  state,
+  onRetry,
+}: {
+  state: 'loading' | 'error' | 'not-found';
+  onRetry?: () => void;
+}) {
+  const { colors } = useTheme();
+
+  return (
+    <SafeAreaView style={[styles.readState, { backgroundColor: colors.bg }]}>
+      {state === 'loading' ? (
+        <ActivityIndicator
+          color={colors.primary}
+          accessibilityLabel="Loading event"
+        />
+      ) : (
+        <>
+          <Text style={[styles.readStateTitle, { color: colors.text }]}>
+            {state === 'error' ? 'Couldn’t load event' : 'Event not found'}
+          </Text>
+          <Text
+            style={[styles.readStateMessage, { color: colors.textSecondary }]}
+          >
+            {state === 'error'
+              ? 'Something went wrong while loading the event to duplicate.'
+              : 'The event you want to duplicate may have been deleted or no longer exists.'}
+          </Text>
+          {state === 'error' && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onRetry}
+              style={({ pressed }) => [
+                styles.readStateButton,
+                {
+                  backgroundColor: pressed
+                    ? colors.primaryPressed
+                    : colors.primary,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.readStateButtonText,
+                  { color: colors.onPrimary },
+                ]}
+              >
+                Try again
+              </Text>
+            </Pressable>
+          )}
+        </>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.back()}
+        style={styles.readStateButton}
+      >
+        <Text style={[styles.readStateButtonText, { color: colors.text }]}>
+          Go back
+        </Text>
+      </Pressable>
+    </SafeAreaView>
+  );
+}
+
+function NewEventScreenForm({
+  prefilledValues,
+}: {
+  prefilledValues?: EventFormValues;
+}) {
   const { colors } = useTheme();
   const navigation = useNavigation();
-  const [initialDate] = useState(currentDateValue);
-  const [title, setTitle] = useState('');
-  const [date, setDate] = useState<DateValue>(initialDate);
-  const [category, setCategory] = useState<SelectOption | null>(null);
-  const [people, setPeople] = useState<SelectOption[]>([]);
-  const [tags, setTags] = useState<SelectOption[]>([]);
-  const [significance, setSignificance] = useState<SelectOption | null>(
-    DEFAULT_SIGNIFICANCE
+
+  const [initialValues] = useState<EventFormValues>(
+    () =>
+      prefilledValues ?? {
+        title: '',
+        date: currentDateValue(),
+        category: null,
+        people: [],
+        tags: [],
+        significance: DEFAULT_SIGNIFICANCE,
+        location: null,
+        notes: '',
+      }
   );
-  const [location, setLocation] = useState<SelectOption | null>(null);
-  const [notes, setNotes] = useState('');
+
+  const [title, setTitle] = useState(initialValues.title);
+  const [date, setDate] = useState<DateValue>(initialValues.date);
+  const [category, setCategory] = useState<SelectOption | null>(
+    initialValues.category
+  );
+  const [people, setPeople] = useState<SelectOption[]>(initialValues.people);
+  const [tags, setTags] = useState<SelectOption[]>(initialValues.tags);
+  const [significance, setSignificance] = useState<SelectOption | null>(
+    initialValues.significance
+  );
+  const [location, setLocation] = useState<SelectOption | null>(
+    initialValues.location
+  );
+  const [notes, setNotes] = useState(initialValues.notes);
   const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
   const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
@@ -80,15 +247,21 @@ export default function NewEventScreen() {
 
   const canCreate = title.trim().length > 0 && !isCreating;
   const hasChanges =
-    title.length > 0 ||
-    date.date !== initialDate.date ||
-    date.time !== initialDate.time ||
-    category !== null ||
-    people.length > 0 ||
-    tags.length > 0 ||
-    significance?.id !== DEFAULT_SIGNIFICANCE.id ||
-    location !== null ||
-    notes.length > 0 ||
+    title !== initialValues.title ||
+    date.date !== initialValues.date.date ||
+    date.time !== initialValues.date.time ||
+    category?.id !== initialValues.category?.id ||
+    significance?.id !== initialValues.significance.id ||
+    location?.id !== initialValues.location?.id ||
+    !sameIds(
+      initialValues.people.map((p) => p.id),
+      people.map((p) => p.id)
+    ) ||
+    !sameIds(
+      initialValues.tags.map((t) => t.id),
+      tags.map((t) => t.id)
+    ) ||
+    notes !== initialValues.notes ||
     attachments.length > 0;
 
   const attachmentPreviews: AttachmentPreview[] = attachments.map(
@@ -406,6 +579,33 @@ export default function NewEventScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  readState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing[2],
+    padding: spacing[6],
+  },
+  readStateTitle: {
+    ...typography.h3,
+    textAlign: 'center',
+  },
+  readStateMessage: {
+    ...typography.small,
+    maxWidth: 320,
+    textAlign: 'center',
+  },
+  readStateButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+    marginTop: spacing[2],
+    borderRadius: radius.md,
+    paddingHorizontal: spacing[4],
+  },
+  readStateButtonText: {
+    ...typography.small,
+    fontWeight: '700',
   },
   contentArea: {
     flex: 1,

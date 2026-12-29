@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  skipToken,
   useInfiniteQuery,
   useQuery,
 } from '@tanstack/react-query';
@@ -16,12 +17,12 @@ export function useEventQuery(id: UUID) {
   });
 }
 
-export function useEventDetailsQuery(id: UUID) {
+export function useEventDetailsQuery(id?: UUID) {
   const repository = useEventRepository();
 
   return useQuery({
-    queryKey: eventKeys.detail(id),
-    queryFn: () => repository.getDetailsById(id),
+    queryKey: eventKeys.detail(id ?? ''),
+    queryFn: id ? () => repository.getDetailsById(id) : skipToken,
   });
 }
 

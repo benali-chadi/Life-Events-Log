@@ -32,6 +32,7 @@ import {
 } from '@/data/repositories/metadataName';
 
 import { isValidLocalDate, isValidLocalTime } from '@/models/validation';
+import { sameIds } from '@/helpers';
 
 type ValidatedEventValues = Omit<CreateEventInput, 'tagIds' | 'peopleIds'> & {
   tagIds: UUID[];
@@ -188,11 +189,10 @@ export class InMemoryEventRepository implements EventRepository {
       values.locationId !== existing.locationId ||
       values.notes !== existing.notes;
     const tagsChanged =
-      input.tagIds !== undefined &&
-      !this.sameIds(existingTagIds, values.tagIds);
+      input.tagIds !== undefined && !sameIds(existingTagIds, values.tagIds);
     const peopleChanged =
       input.peopleIds !== undefined &&
-      !this.sameIds(existingPeopleIds, values.peopleIds);
+      !sameIds(existingPeopleIds, values.peopleIds);
 
     if (!eventChanged && !tagsChanged && !peopleChanged) {
       return this.detailsForEvent(existing);
@@ -757,14 +757,6 @@ export class InMemoryEventRepository implements EventRepository {
           };
       this.database.eventPeople.set(key, relationship);
     }
-  }
-
-  private sameIds(first: readonly UUID[], second: readonly UUID[]) {
-    if (first.length !== second.length) return false;
-
-    const secondIds = new Set(second);
-
-    return first.every((id) => secondIds.has(id));
   }
 
   private eventOrThrow(id: UUID) {

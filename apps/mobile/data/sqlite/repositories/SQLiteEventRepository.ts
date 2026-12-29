@@ -64,6 +64,7 @@ import {
   tagModelColumns,
 } from '../schema';
 import { isValidLocalDate, isValidLocalTime } from '@/models/validation';
+import { sameIds } from '@/helpers';
 
 type Values = Omit<CreateEventInput, 'tagIds' | 'peopleIds'> & {
   tagIds: UUID[];
@@ -303,10 +304,9 @@ export class SQLiteEventRepository implements EventRepository {
       values.locationId !== existing.locationId ||
       values.notes !== existing.notes;
     const tagsChanged =
-      input.tagIds !== undefined && !this.sameIds(oldTags, values.tagIds);
+      input.tagIds !== undefined && !sameIds(oldTags, values.tagIds);
     const peopleChanged =
-      input.peopleIds !== undefined &&
-      !this.sameIds(oldPeople, values.peopleIds);
+      input.peopleIds !== undefined && !sameIds(oldPeople, values.peopleIds);
     if (!eventChanged && !tagsChanged && !peopleChanged)
       return this.details(id)!;
 
@@ -918,10 +918,6 @@ export class SQLiteEventRepository implements EventRepository {
       }
     } catch {}
     throw new ModelValidationError('Invalid event list cursor.');
-  }
-  private sameIds(a: readonly UUID[], b: readonly UUID[]) {
-    const bIds = new Set(b);
-    return a.length === b.length && a.every((id) => bIds.has(id));
   }
   private eventOrThrow(id: UUID) {
     const event = this.database
