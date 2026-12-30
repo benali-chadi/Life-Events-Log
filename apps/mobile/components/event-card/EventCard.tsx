@@ -1,7 +1,7 @@
 import { eventColors } from '@lel/design';
 import { useTheme } from '@lel/design/useTheme';
 import { useRouter } from 'expo-router';
-import { Check, Trash2 } from 'lucide-react-native';
+import { Check, Copy, Trash2 } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useEventDeletion } from '../event-deletion/EventDeletionProvider';
@@ -72,6 +72,14 @@ export default function EventCard({
     onSelect?.();
   };
 
+  const duplicateEvent = () => {
+    closeOpenSwipe();
+    router.push({
+      pathname: '/new',
+      params: { duplicateFrom: event.event.id },
+    });
+  };
+
   return (
     <View style={{ paddingLeft: 32, position: 'relative' }}>
       <View
@@ -126,9 +134,37 @@ export default function EventCard({
         )}
         <View style={selectionMode && styles.selectionCard}>
           <SwipeReveal
-            actionWidth={80}
             enabled={!selectionMode}
-            action={
+            leftActionWidth={88}
+            leftAction={
+              selectionMode ? null : (
+                <Pressable
+                  accessibilityLabel={`Duplicate ${event.event.title}`}
+                  accessibilityRole="button"
+                  onPress={duplicateEvent}
+                  style={({ pressed }) => [
+                    styles.swipeAction,
+                    {
+                      backgroundColor: pressed
+                        ? colors.primaryPressed
+                        : colors.primary,
+                    },
+                  ]}
+                >
+                  <Copy color={colors.onPrimary} size={19} strokeWidth={2} />
+                  <Text
+                    style={[
+                      styles.swipeActionText,
+                      { color: colors.onPrimary },
+                    ]}
+                  >
+                    Duplicate
+                  </Text>
+                </Pressable>
+              )
+            }
+            rightActionWidth={80}
+            rightAction={
               selectionMode ? null : (
                 <Pressable
                   accessibilityLabel={`Delete ${event.event.title}`}
@@ -145,7 +181,7 @@ export default function EventCard({
                     })
                   }
                   style={({ pressed }) => [
-                    styles.deleteAction,
+                    styles.swipeAction,
                     {
                       backgroundColor: pressed
                         ? colors.destructiveSurfacePressed
@@ -159,7 +195,10 @@ export default function EventCard({
                     strokeWidth={2}
                   />
                   <Text
-                    style={[styles.deleteText, { color: colors.onDestructive }]}
+                    style={[
+                      styles.swipeActionText,
+                      { color: colors.onDestructive },
+                    ]}
                   >
                     Delete
                   </Text>

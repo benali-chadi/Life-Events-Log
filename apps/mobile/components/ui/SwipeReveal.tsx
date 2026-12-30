@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { clampSwipeOffset, getSwipeTarget } from './swipeRevealMotion';
 
 type OpenSwipe = {
   id: symbol;
@@ -21,26 +22,32 @@ export function closeOpenSwipe() {
 }
 
 type SwipeRevealProps = {
-  action: ReactNode;
-  actionWidth: number;
+  leftAction?: ReactNode;
+  leftActionWidth?: number;
+  rightAction?: ReactNode;
+  rightActionWidth?: number;
   children: ReactNode;
   enabled?: boolean;
 };
 
 export default function SwipeReveal({
-  action,
-  actionWidth,
+  leftAction,
+  leftActionWidth = 80,
+  rightAction,
+  rightActionWidth = 80,
   children,
   enabled = true,
 }: SwipeRevealProps) {
+  const leftWidth = leftAction ? leftActionWidth : 0;
+  const rightWidth = rightAction ? rightActionWidth : 0;
   const translateX = useRef(new Animated.Value(0)).current;
   const idRef = useRef(Symbol('swipe-reveal'));
   const startOffsetRef = useRef(0);
-  const isOpenRef = useRef(false);
+  const settledOffsetRef = useRef(0);
 
   const animateTo = useCallback(
     (value: number) => {
-      isOpenRef.current = value !== 0;
+      settledOffsetRef.current = value;
 
       if (value !== 0) {
         if (openSwipe?.id !== idRef.current) closeOpenSwipe();
@@ -53,6 +60,7 @@ export default function SwipeReveal({
         toValue: value,
         friction: 7,
         tension: 40,
+        overshootClamping: true,
         useNativeDriver: true,
       }).start();
     },
@@ -62,38 +70,68 @@ export default function SwipeReveal({
   const panGesture = useMemo(
     () =>
       Gesture.Pan()
-        .enabled(enabled)
+        .enabled(enabled && (leftWidth > 0 || rightWidth > 0))
         .runOnJS(true)
         .activeOffsetX([-12, 12])
         .failOffsetY([-10, 10])
         .onBegin(() => {
           if (openSwipe?.id !== idRef.current) closeOpenSwipe();
-          startOffsetRef.current = isOpenRef.current ? -actionWidth : 0;
+          startOffsetRef.current = settledOffsetRef.current;
         })
         .onUpdate((event) => {
-          const nextPosition = Math.max(
-            -actionWidth,
-            Math.min(0, startOffsetRef.current + event.translationX / 2)
+          const nextPosition = clampSwipeOffset(
+            startOffsetRef.current + event.translationX / 2,
+            leftWidth,
+            rightWidth
           );
           translateX.setValue(nextPosition);
         })
-        .onEnd((event) => {
+        .onEnd((event, success) => {
+          if (!success) {
+            animateTo(settledOffsetRef.current);
+            return;
+          }
           const projectedPosition =
             startOffsetRef.current +
             event.translationX / 2 +
             event.velocityX * 0.04;
-          animateTo(projectedPosition < -actionWidth / 2 ? -actionWidth : 0);
+          animateTo(getSwipeTarget(projectedPosition, leftWidth, rightWidth));
         }),
-    [actionWidth, animateTo, enabled, translateX]
+    [leftWidth, rightWidth, animateTo, enabled, translateX]
   );
 
   useEffect(() => {
-    if (!enabled) animateTo(0);
-  }, [animateTo, enabled]);
+    if (
+      !enabled ||
+      settledOffsetRef.current > leftWidth ||
+      settledOffsetRef.current < -rightWidth
+    ) {
+      animateTo(0);
+    }
+  }, [animateTo, enabled, leftWidth, rightWidth]);
+
+  useEffect(() => {
+    const id = idRef.current;
+    return () => {
+      if (openSwipe?.id === id) openSwipe = null;
+      translateX.stopAnimation();
+    };
+  }, [translateX]);
 
   return (
     <View style={styles.root}>
-      <View style={[styles.action, { width: actionWidth }]}>{action}</View>
+      {leftWidth > 0 && (
+        <View style={[styles.action, styles.leftAction, { width: leftWidth }]}>
+          {leftAction}
+        </View>
+      )}
+      {rightWidth > 0 && (
+        <View
+          style={[styles.action, styles.rightAction, { width: rightWidth }]}
+        >
+          {rightAction}
+        </View>
+      )}
       <GestureDetector gesture={panGesture}>
         <Animated.View style={{ transform: [{ translateX }] }}>
           {children}
@@ -112,7 +150,8 @@ const styles = StyleSheet.create({
   action: {
     position: 'absolute',
     top: 2,
-    right: 4,
     bottom: 2,
   },
+  leftAction: { left: 4 },
+  rightAction: { right: 4 },
 });

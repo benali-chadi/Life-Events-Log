@@ -18,7 +18,7 @@ export const eventCardStyles = StyleSheet.create({
   selectionCard: {
     flex: 1,
   },
-  deleteAction: {
+  swipeAction: {
     width: '100%',
     height: '100%',
     alignItems: 'center',
@@ -26,7 +26,7 @@ export const eventCardStyles = StyleSheet.create({
     gap: 2,
     borderRadius: radius.sm,
   },
-  deleteText: {
+  swipeActionText: {
     ...typography.caption,
     fontWeight: '700',
   },

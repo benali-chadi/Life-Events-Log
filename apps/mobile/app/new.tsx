@@ -239,7 +239,7 @@ function NewEventScreenForm({
   );
   const [notes, setNotes] = useState(initialValues.notes);
   const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
-  const [showMoreDetails, setShowMoreDetails] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(prefilledValues ? true:false);
   const [isCreating, setIsCreating] = useState(false);
   const nextAttachmentId = useRef(0);
   const createEventMutation = useCreateEventMutation();

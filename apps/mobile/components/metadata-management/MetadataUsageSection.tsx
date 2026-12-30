@@ -596,9 +596,9 @@ function MetadataUsageList<TEntity extends UsageEntity>({
 
             return (
               <SwipeReveal
-                actionWidth={80}
+                rightActionWidth={80}
                 enabled={!selectionMode}
-                action={
+                rightAction={
                   selectionMode ? null : (
                     <Pressable
                       accessibilityLabel={`Delete ${item.metadata.displayName ?? item.metadata.name}`}
