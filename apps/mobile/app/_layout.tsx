@@ -1,3 +1,4 @@
+import { cleanupStaleImports } from '@/features/sync/importCache';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -36,6 +37,8 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
+  useEffect(cleanupStaleImports, []);
+
   return (
     <SQLiteProvider databaseName={DATABASE_NAME} onInit={initializeDatabase}>
       <AppLayout />

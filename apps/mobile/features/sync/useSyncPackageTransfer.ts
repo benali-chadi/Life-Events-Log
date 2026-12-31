@@ -1,9 +1,10 @@
+import { releaseImportCopy } from './importCache';
 import { useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { randomUUID } from 'expo-crypto';
 import * as Sharing from 'expo-sharing';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppToast } from '@/components/ui/AppToastProvider';
 import { useAttachmentStorageAccess } from '@/data/attachments/AttachmentStorageAccessProvider';
 import { createDrizzleDatabase } from '@/data/sqlite/database';
@@ -50,6 +51,20 @@ export function useSyncPackageTransfer() {
   const controller = useRef<AbortController | null>(null);
   const currentProgress = useRef<SyncTransferProgress | null>(null);
   const retryImportUri = useRef<string | null>(null);
+
+  const discardRetry = useCallback(() => {
+    releaseImportCopy(retryImportUri.current);
+    retryImportUri.current = null;
+  }, []);
+
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      discardRetry();
+    };
+  }, [discardRetry]);
 
   const updateProgress = useCallback((next: SyncTransferProgress | null) => {
     currentProgress.current = next;
@@ -137,10 +152,12 @@ export function useSyncPackageTransfer() {
       setError(null);
       const abort = new AbortController();
       controller.current = abort;
+      let packageUri = uri;
+      const previousUri = retryImportUri.current;
+      retryImportUri.current = null;
       try {
-        let packageUri = uri;
         if (!packageUri) {
-          retryImportUri.current = null;
+          releaseImportCopy(previousUri);
           const selected = await DocumentPicker.getDocumentAsync({
             copyToCacheDirectory: true,
             multiple: false,
@@ -149,7 +166,6 @@ export function useSyncPackageTransfer() {
           if (selected.canceled || !selected.assets[0]) return;
           packageUri = selected.assets[0].uri;
         }
-        retryImportUri.current = packageUri;
         updateProgress({
           kind: 'importing',
           phase: 'preparing',
@@ -188,7 +204,8 @@ export function useSyncPackageTransfer() {
         updateProgress(null);
         if (!(
           importError instanceof Error && importError.name === 'AbortError'
-        ))
+        )) {
+          if (mounted.current) retryImportUri.current = packageUri ?? null;
           setError({
             kind: 'importing',
             message:
@@ -196,7 +213,11 @@ export function useSyncPackageTransfer() {
                 ? importError.message
                 : 'The sync package could not be imported.',
           });
+        }
       } finally {
+        if (packageUri && packageUri !== retryImportUri.current) {
+          releaseImportCopy(packageUri);
+        }
         controller.current = null;
         running.current = false;
         setStatus('idle');
@@ -220,7 +241,10 @@ export function useSyncPackageTransfer() {
       void startImport(retryImportUri.current ?? undefined);
   }, [error, startExport, startImport]);
 
-  const closeError = useCallback(() => setError(null), []);
+  const closeError = useCallback(() => {
+    discardRetry();
+    setError(null);
+  }, [discardRetry]);
   const selectImportPackage = useCallback(() => startImport(), [startImport]);
 
   return useMemo(
